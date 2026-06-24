@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Marcador NC</title>
+<style>
+  :root{--bg:#0e141b;--card:#19232f;--card2:#202d3b;--line:#2c3a4a;--txt:#eaf1f8;--muted:#90a4b8;
+    --accent:#00d4b5;--call:#22c55e;--warn:#f59e0b;--bad:#ef4444;--blue:#3b82f6}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--txt);
+    max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+  header{background:#0b1722;padding:12px 16px;border-bottom:2px solid var(--accent);position:sticky;top:0;z-index:5}
+  .htop{display:flex;justify-content:space-between;align-items:center}
+  .htop b{font-size:16px} .htop b span{color:var(--accent)}
+  .prog{font-size:12px;color:var(--muted);margin-top:3px}
+  .filters{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  select,.chk{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:7px 9px;font-size:12px}
+  .chk{display:flex;align-items:center;gap:5px;cursor:pointer}
+  main{flex:1;padding:16px;display:flex;flex-direction:column;justify-content:center}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;text-align:center}
+  .tagrow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+  .tag{font-size:11px;padding:3px 10px;border-radius:12px;background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+  .tag.rec{background:#16a08522;color:#34d3b3;border-color:#16a08555}
+  .tag.alta{background:#ef444422;color:#ff8a8a;border-color:#ef444455}
+  .empresa{font-size:23px;font-weight:800;line-height:1.2;margin-bottom:6px}
+  .meta{color:var(--muted);font-size:14px;margin-bottom:3px}
+  .contacto{color:var(--accent);font-size:14px;margin-bottom:14px}
+  .num{font-size:30px;font-weight:800;letter-spacing:1px;margin:10px 0 4px}
+  .nota{font-size:12px;color:var(--muted);font-style:italic;margin-top:8px}
+  .call{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--call);color:#04240f;
+    text-decoration:none;font-size:21px;font-weight:800;padding:18px;border-radius:14px;margin:18px 0 6px}
+  .call:active{filter:brightness(.92)}
+  .res{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .res button{border:none;border-radius:10px;padding:13px 8px;font-size:13px;font-weight:700;cursor:pointer;color:#fff}
+  .b-ok{background:var(--call);color:#04240f} .b-int{background:var(--blue)} .b-no{background:#475569}
+  .b-rev{background:var(--warn);color:#3a2800} .b-ni{background:var(--bad)} .b-eq{background:#64748b}
+  .b-comp{background:#a855f7} .b-nc{background:#334155}
+  .nav{display:flex;justify-content:space-between;margin-top:14px}
+  .nav button{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:13px;cursor:pointer}
+  footer{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:center}
+  footer button{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer}
+  .done{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+  .empty{text-align:center;color:var(--muted);padding:40px}
+</style>
+</head>
+<body>
+<header>
+  <div class="htop"><b>📞 MARCADOR <span id="mEmp">NC</span></b><span class="prog" id="prog"></span></div>
+  <div class="filters">
+    <select id="fSeg" onchange="rebuild()">
+      <option value="pend" selected>🆕 Pendientes (sin trabajar)</option>
+      <option value="rec">⭐ Recomendados</option>
+      <option value="alta">Prioridad Alta</option>
+      <option value="todos">Todos</option>
+      <option value="especial">⭐ Especiales (mis seleccionados)</option>
+      <option value="interesado">🔥 Interesados (seguimiento)</option>
+      <option value="nocontesto">📵 No contestaron (reintentar)</option>
+    </select>
+    <select id="fCiudad" onchange="rebuild()"><option value="">Toda ciudad</option></select>
+    <label class="chk"><input type="checkbox" id="fHide" onchange="rebuild()"> Ocultar llamados</label>
+  </div>
+  <div class="filters" style="margin-top:6px">
+    <input id="fBuscar" oninput="rebuild()" inputmode="numeric" placeholder="🔍 Buscar número (celular)"
+      style="flex:1;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px">
+  </div>
+</header>
+
+<main id="main"></main>
+
+<footer>
+  <button onclick="sincronizar()" style="background:#16b89d;color:#042a24;font-weight:700">📤 Guardar todo en PC</button>
+  <button onclick="exportar()">⬇ Exportar</button>
+  <button onclick="if(confirm('¿Borrar el avance de llamadas guardado?')){localStorage.removeItem(LSKEY);res=cargar();rebuild();}">🗑 Reiniciar</button>
+</footer>
+
+<script>
+// Los leads ahora viven en SUPERDATA (Supabase). Se cargan en boot() desde nc_marcador_leads.
+</script>
+<script>
+const EMPRESA = (new URLSearchParams(location.search).get('empresa')||'feroz');
+// mapa: cada acceso del marcador → (empresa, mundo) en superdata.  data=Feroz Distribuidores
+// cada empresa apunta a SU PROPIA tabla (100% separadas, sin cruce)
+const _MAP={feroz:{tbl:'feroz_marcador',e:'feroz',m:'empresa'},data:{tbl:'feroz_marcador',e:'feroz',m:'distribuidor'},smart:{tbl:'smart_marcador',e:'smart',m:'envases'},epheta:{tbl:'epheta_marcador',e:'epheta',m:'aseo'}};
+const EMP=_MAP[EMPRESA]||{tbl:EMPRESA+'_marcador',e:EMPRESA,m:'empresa'};
+const LSKEY = 'nc_marcador_'+EMPRESA;        // resultados de llamadas SEPARADOS por empresa
+const LSESP = 'nc_especiales_'+EMPRESA;
+const EMP_NOMBRE = {feroz:'FEROZ',epheta:'EPHETA',smart:'SMART'}[EMPRESA]||EMPRESA.toUpperCase();
+document.addEventListener('DOMContentLoaded',()=>{var e=document.getElementById('mEmp'); if(e)e.textContent=EMP_NOMBRE;});
+let res = cargar();        // resultados por fila
+let lista = [];            // leads filtrados (orden de marcado)
+let idx = 0;
+function cargar(){ try{return JSON.parse(localStorage.getItem(LSKEY))||{}}catch(e){return {}} }
+function save(){ localStorage.setItem(LSKEY, JSON.stringify(res)); }
+// ⭐ ESPECIALES: leads que José selecciona para contactar primero
+function esp(){ try{return JSON.parse(localStorage.getItem(LSESP))||{}}catch(e){return {}} }
+function toggleEspecial(fila){ const e=esp(); if(e[fila])delete e[fila]; else e[fila]=true; localStorage.setItem(LSESP,JSON.stringify(e)); render(); }
+
+// --- CRM en la nube: SOLO los interesados suben a la plataforma Feroz ---
+const SB_URL='https://fnayedgvamxktxfvywwl.supabase.co';
+const SB_KEY='sb_publishable_NVTYNkJ0V6obLwgwjXza1g_3Ihp-xMv';
+// Escribe el resultado de la llamada en SUPERDATA (no en CSV/Excel). Upsert: 1 fila por lead.
+function guardarResultado(rec){
+  return fetch(SB_URL+'/rest/v1/'+EMP.tbl+'_resultados?on_conflict=empresa,mundo,fila',{method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},
+    body:JSON.stringify({empresa:EMP.e,mundo:EMP.m,fila:String(rec.fila),nombre:rec.empresa||null,cel:rec.cel||null,resultado:rec.resultado,fecha:new Date().toISOString()})}).catch(()=>{});
+}
+// trae TODOS los registros paginando (Supabase devuelve máx 1000 por consulta)
+async function sbAll(qs){
+  const H={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY};
+  let out=[], off=0;
+  while(true){
+    const r=await fetch(SB_URL+'/rest/v1/'+qs+'&limit=1000&offset='+off,{headers:H});
+    const part=await r.json();
+    if(!Array.isArray(part)||!part.length) break;
+    out=out.concat(part); if(part.length<1000) break; off+=1000;
+  }
+  return out;
+}
+function pushInteresado(l){
+  fetch(SB_URL+'/rest/v1/crm',{method:'POST',headers:{
+      'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
+    body:JSON.stringify({empresa:l.empresa,contacto:l.contacto||null,cel:l.cel,ciudad:l.ciudad||null,
+      depto:l.depto||null,nivel:'interesado',origen:'marcador',fila_marcador:l.fila,nota:l.nota||null})
+  }).catch(()=>{});
+}
+// resultados que ya NO deben volver a aparecer (terminal). "No contesta" = 2da ronda (sí reaparece).
+const TERMINAL=['Interesado','No interesado','Equivocado','Competencia','No contactar'];
+// publica a la nube el tamaño de la base y cuántos van trabajados (para el CRM)
+function pushStats(){
+  const total=(window.LEADS||[]).length;
+  const vals=Object.values(res).map(r=>r.resultado);
+  const stats={total, trabajados:vals.length,
+    interesados:vals.filter(x=>x==='Interesado').length,
+    no_contesta:vals.filter(x=>x==='No contesta'||x==='No contestó').length,
+    descartados:vals.filter(x=>['No interesado','Equivocado','Competencia','No contactar'].includes(x)).length,
+    actualizado:new Date().toISOString()};
+  fetch(SB_URL+'/rest/v1/marcador_stats?id=eq.1',{method:'PATCH',headers:{
+      'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
+    body:JSON.stringify(stats)}).catch(()=>{});
+}
+
+function initCiudades(){
+  const set=[...new Set((window.LEADS||[]).map(l=>l.ciudad).filter(Boolean))].sort();
+  const sel=document.getElementById('fCiudad');
+  set.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; sel.appendChild(o); });
+}
+function rebuild(){
+  const seg=document.getElementById('fSeg').value;
+  const ciu=document.getElementById('fCiudad').value;
+  const hide=document.getElementById('fHide').checked;
+  // 🔍 búsqueda directa por número (muestra el lead aunque ya esté trabajado; si no está, lo deja registrar)
+  const buscar=(document.getElementById('fBuscar').value||'').replace(/\D/g,'');
+  if(buscar){
+    lista=(window.LEADS||[]).filter(l=>(l.cel||'').includes(buscar));
+    if(lista.length===0 && buscar.length>=7){
+      lista=[{fila:'B'+buscar, empresa:'Número buscado — registrar', ciudad:'', depto:'', contacto:'', cel:buscar, estado:'', prioridad:'', aplica:'aplica', esp:'', nota:'Registro manual desde búsqueda'}];
+    }
+    idx=0; render(); return;
+  }
+  const especiales=esp();
+  lista=(window.LEADS||[]).filter(l=>{
+    if(ciu && l.ciudad!==ciu) return false;
+    if(seg==='especial') return especiales[l.fila]===true;   // ⭐ solo los seleccionados (sin esconder)
+    if(seg==='rec' && l.estado.toLowerCase()!=='recomendados') return false;
+    if(seg==='alta' && l.prioridad.toLowerCase()!=='alta') return false;
+    if(seg==='pend' && l.estado.toLowerCase()!=='pendiente') return false;
+    if(seg==='interesado' && (res[l.fila]||{}).resultado!=='Interesado') return false;
+    if(seg==='nocontesto' && (res[l.fila]||{}).resultado!=='No contesta') return false;
+    // En los segmentos de TRABAJO, los ya trabajados NO vuelven a aparecer.
+    // (terminal = nunca; "No contesta" = se va a la 2da ronda, no al pendiente)
+    if(['pend','rec','alta','todos'].includes(seg) && res[l.fila]) return false;
+    if(hide && res[l.fila]) return false;
+    return true;
+  });
+  idx=0; render();
+}
+function render(){
+  const m=document.getElementById('main');
+  const total=lista.length;
+  const llamados=Object.keys(res).length;
+  document.getElementById('prog').textContent = total? `${idx+1} de ${total} · ${llamados} llamados` : `${llamados} llamados`;
+  if(total===0){ m.innerHTML='<div class="empty">No hay leads con este filtro.<br>Cambia el filtro arriba.</div>'; return; }
+  if(idx>=total){ m.innerHTML='<div class="empty">✅ Terminaste esta lista.<br>'+llamados+' llamados.<br><br><button class="nav" onclick="idx=0;render()" style="padding:12px 20px">Volver al inicio</button></div>'; return; }
+  const l=lista[idx];
+  const r=res[l.fila];
+  const especiales=esp();
+  const tags=[];
+  if(especiales[l.fila]) tags.push('<span class="tag" style="background:#f59e0b22;color:#f59e0b;border-color:#f59e0b55">⭐ Especial</span>');
+  if(l.estado.toLowerCase()==='recomendados') tags.push('<span class="tag rec">⭐ Recomendado</span>');
+  if(l.prioridad) tags.push('<span class="tag '+(l.prioridad.toLowerCase()==='alta'?'alta':'')+'">'+l.prioridad+'</span>');
+  if(l.esp) tags.push('<span class="tag">'+l.esp+'</span>');
+  if(r) tags.push('<span class="tag" style="background:#00d4b522;color:#00d4b5">✓ '+r.resultado+'</span>');
+  m.innerHTML=`
+    <div class="card">
+      <div class="tagrow">${tags.join('')}</div>
+      <div class="empresa">${l.empresa}</div>
+      <div class="meta">📍 ${l.ciudad||'—'}${l.depto?(', '+l.depto):''}</div>
+      ${l.contacto?`<div class="contacto">👤 ${l.contacto}</div>`:''}
+      <div class="num">${formatCel(l.cel)}</div>
+      <a class="call" href="tel:+57${l.cel}">📞 LLAMAR</a>
+      <button onclick="toggleEspecial('${l.fila}')" style="width:100%;margin-top:6px;background:${especiales[l.fila]?'#f59e0b':'var(--card2)'};color:${especiales[l.fila]?'#3a2800':'var(--muted)'};border:1px solid var(--line);border-radius:10px;padding:11px;font-size:13px;font-weight:700;cursor:pointer">${especiales[l.fila]?'⭐ Especial ✓ — quitar':'☆ Marcar como especial'}</button>
+      ${l.nota?`<div class="nota">${l.nota}</div>`:''}
+      <div class="res">
+        <button class="b-int" onclick="marcar('Interesado')">🔥 Interesado</button>
+        <button class="b-ni"  onclick="marcar('No interesado')">❌ No interesado</button>
+        <button class="b-no"  onclick="marcar('No contesta')">☎️ No contesta</button>
+        <button class="b-eq"  onclick="marcar('Equivocado')">⛔ Equivocado</button>
+        <button class="b-comp" onclick="marcar('Competencia')">🏭 Competencia</button>
+        <button class="b-nc"  onclick="marcar('No contactar')">🚫 No contactar</button>
+      </div>
+      <div class="nav">
+        <button onclick="prev()">⏮ Anterior</button>
+        <button onclick="next()">Siguiente ⏭</button>
+      </div>
+      <div class="done">Toca un resultado y pasa solo al siguiente</div>
+    </div>`;
+}
+function formatCel(c){ return c.replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'); }
+function marcar(resultado){
+  const l=lista[idx];
+  const rec={fila:l.fila, resultado, fecha:new Date().toISOString().slice(0,16).replace('T',' '), empresa:l.empresa, cel:l.cel};
+  res[l.fila]=rec; save();
+  // guarda la respuesta en SUPERDATA (Supabase) — funciona desde celular y compu
+  guardarResultado(rec);
+  // SOLO los interesados suben al CRM de la plataforma
+  if(resultado==='Interesado') pushInteresado(l);
+  next();
+}
+function next(){ idx++; render(); }
+function prev(){ if(idx>0)idx--; render(); }
+async function sincronizar(){
+  const entries=Object.entries(res);
+  if(!entries.length){ alert('No hay resultados marcados para guardar.'); return; }
+  let ok=0;
+  for(const [fila,r] of entries){
+    try{ await guardarResultado({fila, resultado:r.resultado, empresa:r.empresa, cel:r.cel}); ok++; }catch(e){}
+  }
+  alert('✅ '+ok+' de '+entries.length+' gestiones guardadas en la nube (Supabase).');
+}
+function exportar(){
+  const rows=[['fila','empresa','celular','resultado','fecha']];
+  Object.entries(res).forEach(([fila,r])=>rows.push([fila,'"'+(r.empresa||'').replace(/"/g,'')+'"',r.cel||'',r.resultado,r.fecha]));
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const b=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(b); a.download='resultados_llamadas.csv'; a.click();
+}
+// Al abrir: trae LEADS y RESULTADOS desde SUPERDATA (fuente de verdad), para que
+// funcione igual desde el celular o el compu y los trabajados no reaparezcan.
+async function boot(){
+  const H={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY};
+  // 1) LEADS desde superdata (paginado)
+  try{
+    const arr=await sbAll(EMP.tbl+'_leads?mundo=eq.'+EMP.m+'&select=fila,nombre,ciudad,depto,contacto,cel,estado,prioridad,aplica,esp,nota');
+    window.LEADS=arr.map(x=>({fila:x.fila,empresa:x.nombre,ciudad:x.ciudad,depto:x.depto,contacto:x.contacto,cel:x.cel,estado:x.estado||'Pendiente',prioridad:x.prioridad||'',aplica:x.aplica||'aplica',esp:x.esp||'',nota:x.nota||''}));
+  }catch(e){ window.LEADS=window.LEADS||[]; }
+  // 2) sube UNA vez mis llamadas locales (las que ya tenía en este navegador)
+  await syncLocal();
+  // 3) RESULTADOS desde superdata (el más reciente por fila manda)
+  try{
+    const rr=await sbAll(EMP.tbl+'_resultados?mundo=eq.'+EMP.m+'&select=fila,resultado,fecha,nombre,cel&order=fecha.desc');
+    rr.forEach(v=>{ if(!res[v.fila]) res[v.fila]={fila:v.fila,resultado:v.resultado,fecha:v.fecha,empresa:v.nombre,cel:v.cel}; });
+    save();
+  }catch(e){}
+  initCiudades(); rebuild();
+}
+async function syncLocal(){
+  const flag='nc_synced_'+EMPRESA;
+  if(localStorage.getItem(flag)) return;
+  for(const [fila,r] of Object.entries(res)){
+    try{ await guardarResultado({fila, resultado:r.resultado, empresa:r.empresa, cel:r.cel}); }catch(e){}
+  }
+  localStorage.setItem(flag,'1');
+}
+boot();
+</script>
+</body>
+</html>
