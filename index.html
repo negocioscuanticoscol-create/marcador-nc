@@ -46,6 +46,14 @@
 </style>
 </head>
 <body>
+<div id="loginOv" style="position:fixed;inset:0;background:#0b1f2a;z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:24px;text-align:center">
+  <div style="font-size:34px">📞</div>
+  <div style="color:#fff;font-weight:800;font-size:21px">Marcador NC</div>
+  <div style="color:#9fb3c0;font-size:13px">Ingresa tu clave de acceso</div>
+  <input id="loginClave" placeholder="Clave" autocomplete="off" style="padding:13px;border-radius:10px;border:none;font-size:16px;width:min(280px,80vw);text-align:center" onkeydown="if(event.key==='Enter')doLogin()">
+  <button onclick="doLogin()" style="background:#16b89d;color:#042a24;font-weight:800;border:none;border-radius:10px;padding:13px 30px;font-size:15px;cursor:pointer">Entrar</button>
+  <div id="loginMsg" style="color:#ff6b6b;font-size:13px;min-height:18px"></div>
+</div>
 <header>
   <div class="htop"><b>📞 MARCADOR <span id="mEmp">NC</span></b><span class="prog" id="prog"></span></div>
   <div class="filters">
@@ -70,16 +78,17 @@
 <main id="main"></main>
 
 <footer>
-  <button onclick="sincronizar()" style="background:#16b89d;color:#042a24;font-weight:700">📤 Guardar todo en PC</button>
+  <button onclick="sincronizar()" style="background:#16b89d;color:#042a24;font-weight:700">📤 Guardar en la nube</button>
   <button onclick="exportar()">⬇ Exportar</button>
   <button onclick="if(confirm('¿Borrar el avance de llamadas guardado?')){localStorage.removeItem(LSKEY);res=cargar();rebuild();}">🗑 Reiniciar</button>
+  <button onclick="logout()" style="background:#3a2a2a;color:#ffb3b3">🔒 Salir</button>
 </footer>
 
 <script>
 // Los leads ahora viven en SUPERDATA (Supabase). Se cargan en boot() desde nc_marcador_leads.
 </script>
 <script>
-const EMPRESA = (new URLSearchParams(location.search).get('empresa')||'feroz');
+let EMPRESA = (localStorage.getItem('mc_emp') || new URLSearchParams(location.search).get('empresa') || 'feroz');   // la define el LOGIN (clave→base)
 // mapa: cada acceso del marcador → (empresa, mundo) en superdata.  data=Feroz Distribuidores
 // cada empresa apunta a SU PROPIA tabla (100% separadas, sin cruce)
 const _MAP={feroz:{tbl:'feroz_marcador',e:'feroz',m:'empresa'},data:{tbl:'feroz_marcador',e:'feroz',m:'distribuidor'},smart:{tbl:'smart_marcador',e:'smart',m:'envases'},epheta:{tbl:'epheta_marcador',e:'epheta',m:'aseo'}};
@@ -273,7 +282,33 @@ async function syncLocal(){
   }
   localStorage.setItem(flag,'1');
 }
-boot();
+// ===== LOGIN / blindaje de acceso (clave por vendedor, revocable) =====
+async function _valida(clave){
+  const r=await fetch(SB_URL+'/rest/v1/marcador_acceso?clave=eq.'+encodeURIComponent(clave)+'&activo=eq.true&select=empresa,vendedor',{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
+  const a=await r.json(); return (Array.isArray(a)&&a.length)?a[0]:null;
+}
+function showLogin(msg){ const o=document.getElementById('loginOv'); if(o) o.style.display='flex'; const m=document.getElementById('loginMsg'); if(m){ m.style.color='#ff6b6b'; m.textContent=msg||''; } }
+async function gateAuth(){
+  const clave=localStorage.getItem('mc_clave');
+  if(!clave){ showLogin(); return; }
+  let rec; try{ rec=await _valida(clave); }catch(e){ showLogin('Sin conexión. Reintenta.'); return; }
+  if(!rec){ localStorage.removeItem('mc_clave'); localStorage.removeItem('mc_emp'); showLogin('Tu acceso fue desactivado.'); return; }
+  if(rec.empresa && rec.empresa!=='todas'){ if(EMPRESA!==rec.empresa){ localStorage.setItem('mc_emp',rec.empresa); location.reload(); return; } }
+  const o=document.getElementById('loginOv'); if(o) o.style.display='none';
+  var e=document.getElementById('mEmp'); if(e) e.textContent=(EMP_NOMBRE+' · '+(rec.vendedor||'').split(' ')[0]);
+  boot();
+}
+async function doLogin(){
+  const clave=(document.getElementById('loginClave').value||'').trim(); if(!clave) return;
+  const m=document.getElementById('loginMsg'); m.style.color='#9fb3c0'; m.textContent='Verificando…';
+  let rec; try{ rec=await _valida(clave); }catch(e){ m.style.color='#ff6b6b'; m.textContent='Sin conexión. Reintenta.'; return; }
+  if(!rec){ m.style.color='#ff6b6b'; m.textContent='Clave inválida o desactivada.'; return; }
+  localStorage.setItem('mc_clave',clave);
+  if(rec.empresa && rec.empresa!=='todas') localStorage.setItem('mc_emp',rec.empresa); else localStorage.removeItem('mc_emp');
+  location.reload();
+}
+function logout(){ localStorage.removeItem('mc_clave'); localStorage.removeItem('mc_emp'); location.reload(); }
+gateAuth();
 </script>
 </body>
 </html>
